@@ -1,0 +1,29 @@
+{
+  "name": "claude-telegram-orchestrator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "author": {
+    "name": "Luis Serrano 'Nomad'",
+    "email": "contact@luisnomad.com",
+    "url": "https://luisnomad.com"
+  },
+  "homepage": "https://luisnomad.com",
+  "scripts": {
+    "dev": "tsx src/index.ts",
+    "start": "tsx src/index.ts",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "dotenv": "^16.6.1",
+    "grammy": "^1.38.4",
+    "markdown-it": "^14.1.1",
+    "tsx": "^4.20.6",
+    "zod": "^4.1.11"
+  },
+  "devDependencies": {
+    "@types/markdown-it": "^14.1.2",
+    "@types/node": "^24.6.0",
+    "typescript": "^5.9.3"
+  }
+}
