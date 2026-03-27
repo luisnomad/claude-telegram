@@ -13,7 +13,7 @@ import {
   formatTopicDisplayTitle
 } from "../topic";
 import { getExtendedContextPolicy, modelNeedsBillingConfirmation } from "../policy";
-import type { ClaudeModel, PermissionDenial, SessionBinding } from "../types";
+import type { ChatKind, ClaudeModel, PermissionDenial, SessionBinding } from "../types";
 import {
   createPendingState,
   newActionToken,
@@ -51,15 +51,24 @@ export function createOrchestrator(bot: Bot<Context>) {
   async function requireBoundTopic(
     chatId: number | string,
     threadId: number,
-    reply: (text: string) => Promise<unknown>
+    reply: (text: string) => Promise<unknown>,
+    chatKind: ChatKind = "group"
   ): Promise<SessionBinding | null> {
     const binding = getTopicSession(String(chatId), threadId);
     if (!binding) {
       if (state.pendingTopicInitializations.has(topicInitKey(chatId, threadId))) {
-        await reply("This topic is still starting up. I queued your message and will process it as soon as the session is ready.");
+        await reply(
+          chatKind === "dm"
+            ? "This DM session is still starting up. I queued your message and will process it as soon as the session is ready."
+            : "This topic is still starting up. I queued your message and will process it as soon as the session is ready."
+        );
         return null;
       }
-      await reply("This topic does not have an active session yet. Start from General or seed this topic first.");
+      await reply(
+        chatKind === "dm"
+          ? "This DM does not have an active Claude session yet. Send a plain message to start one."
+          : "This topic does not have an active session yet. Start from General or seed this topic first."
+      );
       return null;
     }
 

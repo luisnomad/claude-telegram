@@ -33,22 +33,28 @@ import {
   buildModelKeyboard,
   buildProjectsBrowserKeyboard,
   buildProjectsBrowserText,
+  chatKindFromType,
   commandArgs,
   displayProjectName,
   effortMessage,
+  groupOnlyCommandMessage,
   projectMessage,
   projectTitleFromWorkdir,
   resultIntroHtml
 } from "../ui";
 
-async function modelsMessage(binding: SessionBinding | null, subscriptionType: string): Promise<string> {
+async function modelsMessage(
+  binding: SessionBinding | null,
+  subscriptionType: string,
+  chatKind: "dm" | "group"
+): Promise<string> {
   const policy = await getExtendedContextPolicy(subscriptionType);
   return [
     `Available models: ${SUPPORTED_MODELS.join(", ")}`,
     `Default model: ${config.defaultClaudeModel}`,
     `Subscription: ${subscriptionType}`,
     policy.summary,
-    binding ? `Current topic model: ${binding.model}` : "No active topic session here yet."
+    binding ? `Current ${chatKind === "dm" ? "session" : "topic"} model: ${binding.model}` : `No active Claude session is bound to ${chatKind === "dm" ? "this DM session" : "this topic"}.`
   ].join("\n");
 }
 
@@ -61,7 +67,8 @@ export function registerCommandHandlers(bot: Bot<Context>, app: Orchestrator): v
     const threadId = getThreadId(ctx);
     const binding = getTopicSession(String(ctx.chat!.id), threadId);
     const account = await getClaudeAccountInfo();
-    await ctx.reply(bindingSummaryWithAccount(binding, account.subscriptionType));
+    const chatKind = chatKindFromType(ctx.chat?.type);
+    await ctx.reply(bindingSummaryWithAccount(binding, account.subscriptionType, chatKind));
   });
 
   bot.command("models", async ctx => {
@@ -71,7 +78,8 @@ export function registerCommandHandlers(bot: Bot<Context>, app: Orchestrator): v
 
     const binding = getTopicSession(String(ctx.chat!.id), getThreadId(ctx));
     const account = await getClaudeAccountInfo();
-    await ctx.reply(await modelsMessage(binding, account.subscriptionType));
+    const chatKind = chatKindFromType(ctx.chat?.type);
+    await ctx.reply(await modelsMessage(binding, account.subscriptionType, chatKind));
   });
 
   bot.command("model", async ctx => {
@@ -85,14 +93,15 @@ export function registerCommandHandlers(bot: Bot<Context>, app: Orchestrator): v
     const requestedModel = raw.replace(/\s+confirm$/i, "").trim() as ClaudeModel;
     const hasConfirm = /\s+confirm$/i.test(raw);
     const account = await getClaudeAccountInfo();
+    const chatKind = chatKindFromType(ctx.chat?.type);
 
     if (!raw) {
       if (!binding) {
-        await ctx.reply(await modelsMessage(binding, account.subscriptionType));
+        await ctx.reply(await modelsMessage(binding, account.subscriptionType, chatKind));
         return;
       }
 
-      await ctx.reply(await modelsMessage(binding, account.subscriptionType), {
+      await ctx.reply(await modelsMessage(binding, account.subscriptionType, chatKind), {
         reply_markup: buildModelKeyboard(binding)
       });
       return;
@@ -108,7 +117,7 @@ export function registerCommandHandlers(bot: Bot<Context>, app: Orchestrator): v
       return;
     }
 
-    const current = await app.requireBoundTopic(ctx.chat!.id, threadId, text => ctx.reply(text));
+    const current = await app.requireBoundTopic(ctx.chat!.id, threadId, text => ctx.reply(text), chatKind);
     if (!current) {
       return;
     }
@@ -121,10 +130,10 @@ export function registerCommandHandlers(bot: Bot<Context>, app: Orchestrator): v
     await ctx.reply(
       updated
         ? [
-            `Topic model set to ${updated.model}.`,
+            `${chatKind === "dm" ? "Session" : "Topic"} model set to ${updated.model}.`,
             `Effective effort: ${updated.effort}${modelSupportsEffort(updated.model) ? "" : " (ignored for this model)"}`
           ].join("\n")
-        : "Unable to update topic model."
+        : `Unable to update ${chatKind === "dm" ? "session" : "topic"} model.`
     );
   });
 
@@ -136,14 +145,15 @@ export function registerCommandHandlers(bot: Bot<Context>, app: Orchestrator): v
     const threadId = getThreadId(ctx);
     const binding = getTopicSession(String(ctx.chat!.id), threadId);
     const raw = commandArgs(ctx.message?.text, "effort");
+    const chatKind = chatKindFromType(ctx.chat?.type);
 
     if (!raw) {
       if (!binding) {
-        await ctx.reply(effortMessage(binding));
+        await ctx.reply(effortMessage(binding, chatKind));
         return;
       }
 
-      await ctx.reply(effortMessage(binding), {
+      await ctx.reply(effortMessage(binding, chatKind), {
         reply_markup: buildEffortKeyboard(binding)
       });
       return;
@@ -154,7 +164,7 @@ export function registerCommandHandlers(bot: Bot<Context>, app: Orchestrator): v
       return;
     }
 
-    const current = await app.requireBoundTopic(ctx.chat!.id, threadId, text => ctx.reply(text));
+    const current = await app.requireBoundTopic(ctx.chat!.id, threadId, text => ctx.reply(text), chatKind);
     if (!current) {
       return;
     }
@@ -173,7 +183,7 @@ export function registerCommandHandlers(bot: Bot<Context>, app: Orchestrator): v
       effort: normalizeEffortForModel(current.model, raw as ClaudeEffort)
     });
 
-    await ctx.reply(updated ? `Topic effort set to ${updated.effort}.` : "Unable to update topic effort.");
+    await ctx.reply(updated ? `${chatKind === "dm" ? "Session" : "Topic"} effort set to ${updated.effort}.` : `Unable to update ${chatKind === "dm" ? "session" : "topic"} effort.`);
   });
 
   bot.command("project", async ctx => {
@@ -184,9 +194,10 @@ export function registerCommandHandlers(bot: Bot<Context>, app: Orchestrator): v
     const threadId = getThreadId(ctx);
     const binding = getTopicSession(String(ctx.chat!.id), threadId);
     const raw = commandArgs(ctx.message?.text, "project");
+    const chatKind = chatKindFromType(ctx.chat?.type);
 
     if (!raw) {
-      await ctx.reply(projectMessage(binding));
+      await ctx.reply(projectMessage(binding, chatKind));
       return;
     }
 
@@ -220,7 +231,7 @@ export function registerCommandHandlers(bot: Bot<Context>, app: Orchestrator): v
         return;
       }
 
-      const current = await app.requireBoundTopic(ctx.chat!.id, threadId, text => ctx.reply(text));
+      const current = await app.requireBoundTopic(ctx.chat!.id, threadId, text => ctx.reply(text), chatKind);
       if (!current) {
         return;
       }
@@ -237,7 +248,7 @@ export function registerCommandHandlers(bot: Bot<Context>, app: Orchestrator): v
         title: projectTitleFromWorkdir(resolved) ?? current.title
       });
 
-      await ctx.reply(updated ? `Topic workdir set to ${updated.workdir}.` : "Unable to update topic workdir.");
+      await ctx.reply(updated ? `${chatKind === "dm" ? "Session" : "Topic"} workdir set to ${updated.workdir}.` : `Unable to update ${chatKind === "dm" ? "session" : "topic"} workdir.`);
       return;
     }
 
@@ -247,7 +258,7 @@ export function registerCommandHandlers(bot: Bot<Context>, app: Orchestrator): v
         return;
       }
 
-      const current = await app.requireBoundTopic(ctx.chat!.id, threadId, text => ctx.reply(text));
+      const current = await app.requireBoundTopic(ctx.chat!.id, threadId, text => ctx.reply(text), chatKind);
       if (!current) {
         return;
       }
@@ -258,12 +269,12 @@ export function registerCommandHandlers(bot: Bot<Context>, app: Orchestrator): v
         title: projectTitleFromWorkdir(created) ?? current.title
       });
 
-      await ctx.reply(updated ? `Created and bound topic workdir: ${updated.workdir}` : "Unable to create project directory.");
+      await ctx.reply(updated ? `Created and bound ${chatKind === "dm" ? "session" : "topic"} workdir: ${updated.workdir}` : "Unable to create project directory.");
       return;
     }
 
     if (subcommand === "bootstrap-identity") {
-      const current = await app.requireBoundTopic(ctx.chat!.id, threadId, text => ctx.reply(text));
+      const current = await app.requireBoundTopic(ctx.chat!.id, threadId, text => ctx.reply(text), chatKind);
       if (!current) {
         return;
       }
@@ -292,7 +303,7 @@ export function registerCommandHandlers(bot: Bot<Context>, app: Orchestrator): v
     }
 
     if (ctx.chat?.type !== "supergroup") {
-      await ctx.reply("Use /projects inside an allowed forum supergroup.");
+      await ctx.reply(groupOnlyCommandMessage("/projects"));
       return;
     }
 
@@ -434,7 +445,7 @@ export function registerCommandHandlers(bot: Bot<Context>, app: Orchestrator): v
     }
 
     if (ctx.chat?.type !== "supergroup") {
-      await ctx.reply("Use /new inside an allowed forum supergroup.");
+      await ctx.reply(groupOnlyCommandMessage("/new"));
       return;
     }
 

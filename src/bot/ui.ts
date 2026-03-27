@@ -2,11 +2,43 @@ import { basename } from "node:path";
 import { InlineKeyboard } from "grammy";
 import { SUPPORTED_EFFORTS, SUPPORTED_MODELS } from "../claude";
 import { config } from "../config";
-import type { SessionBinding } from "../types";
+import type { ChatKind, SessionBinding } from "../types";
 import type { ActiveTopicProject, ProjectMatch } from "./state";
 import { escapeHtml, htmlBold, htmlCode } from "./telegram";
 
 export const PROJECT_PAGE_SIZE = 10;
+
+export function chatKindFromType(chatType: string | undefined): ChatKind {
+  return chatType === "private" ? "dm" : "group";
+}
+
+export function runtimeScopeLabel(chatKind: ChatKind): string {
+  return chatKind === "dm" ? "session" : "topic";
+}
+
+export function runtimeContainerLabel(chatKind: ChatKind): string {
+  return chatKind === "dm" ? "DM" : "topic";
+}
+
+export function currentRuntimeLabel(chatKind: ChatKind): string {
+  return chatKind === "dm" ? "Current session" : "Current topic";
+}
+
+export function boundRuntimeLabel(chatKind: ChatKind): string {
+  return chatKind === "dm" ? "this DM session" : "this topic";
+}
+
+export function groupOnlyCommandMessage(command: string): string {
+  if (command === "/new") {
+    return "Use /new inside an allowed forum supergroup. In DMs, just send a message to start a single direct session.";
+  }
+
+  if (command === "/projects") {
+    return "Use /projects inside an allowed forum supergroup. In DMs, use /project find, /project use, or /project new to manage the single direct session.";
+  }
+
+  return `Use ${command} inside an allowed forum supergroup.`;
+}
 
 export function commandArgs(text: string | undefined, command: string): string {
   if (!text) {
@@ -16,10 +48,10 @@ export function commandArgs(text: string | undefined, command: string): string {
   return text.replace(new RegExp(`^/${command}(?:@\\w+)?\\s*`), "").trim();
 }
 
-export function bindingSummary(binding: SessionBinding | null): string {
+export function bindingSummary(binding: SessionBinding | null, chatKind: ChatKind): string {
   if (!binding) {
     return [
-      "No active Claude session is bound to this topic.",
+      `No active Claude session is bound to ${boundRuntimeLabel(chatKind)}.`,
       `Default model: ${config.defaultClaudeModel}`,
       `Default effort: ${config.defaultClaudeEffort}`,
       `Default root: ${config.defaultClaudeWorkdir}`
@@ -40,9 +72,9 @@ export function bindingSummary(binding: SessionBinding | null): string {
   ].join("\n");
 }
 
-export function bindingSummaryWithAccount(binding: SessionBinding | null, subscriptionType: string): string {
+export function bindingSummaryWithAccount(binding: SessionBinding | null, subscriptionType: string, chatKind: ChatKind): string {
   return [
-    bindingSummary(binding),
+    bindingSummary(binding, chatKind),
     `Subscription: ${subscriptionType}`
   ].join("\n");
 }
@@ -314,19 +346,19 @@ export function buildProjectsBrowserText(
   return lines.join("\n");
 }
 
-export function effortMessage(binding: SessionBinding | null): string {
+export function effortMessage(binding: SessionBinding | null, chatKind: ChatKind): string {
   return [
     `Available effort levels: ${SUPPORTED_EFFORTS.join(", ")}`,
     `Default effort: ${config.defaultClaudeEffort}`,
     "Effort is supported on Sonnet 4.6 and Opus 4.6. `max` is Opus-only.",
-    binding ? `Current topic effort: ${binding.effort}` : "No active topic session here yet."
+    binding ? `${currentRuntimeLabel(chatKind)} effort: ${binding.effort}` : `No active Claude session is bound to ${boundRuntimeLabel(chatKind)}.`
   ].join("\n");
 }
 
-export function projectMessage(binding: SessionBinding | null): string {
+export function projectMessage(binding: SessionBinding | null, chatKind: ChatKind): string {
   return [
     `Default root: ${config.defaultClaudeWorkdir}`,
-    binding ? `Current topic workdir: ${binding.workdir}` : "No active topic session here yet."
+    binding ? `${currentRuntimeLabel(chatKind)} workdir: ${binding.workdir}` : `No active Claude session is bound to ${boundRuntimeLabel(chatKind)}.`
   ].join("\n");
 }
 

@@ -28,6 +28,7 @@ import {
   buildProjectMatchesKeyboard,
   buildProjectsBrowserKeyboard,
   buildProjectsBrowserText,
+  chatKindFromType,
   displayProjectName,
   resultIntroHtml
 } from "../ui";
@@ -257,7 +258,8 @@ export function registerCallbackHandlers(bot: Bot<Context>, app: Orchestrator): 
 
     const requestedModel = ctx.match[1] as ClaudeModel;
     const threadId = getThreadId(ctx);
-    const current = await app.requireBoundTopic(ctx.chat!.id, threadId, text => ctx.reply(text));
+    const chatKind = chatKindFromType(ctx.chat?.type);
+    const current = await app.requireBoundTopic(ctx.chat!.id, threadId, text => ctx.reply(text), chatKind);
     if (!current) {
       await ctx.answerCallbackQuery();
       return;
@@ -281,7 +283,7 @@ export function registerCallbackHandlers(bot: Bot<Context>, app: Orchestrator): 
 
     await ctx.editMessageText(
       [
-        `Topic model set to ${updated.model}.`,
+        `${chatKind === "dm" ? "Session" : "Topic"} model set to ${updated.model}.`,
         `Effective effort: ${updated.effort}${modelSupportsEffort(updated.model) ? "" : " (ignored for this model)"}`
       ].join("\n"),
       { reply_markup: buildModelKeyboard(updated) }
@@ -296,7 +298,8 @@ export function registerCallbackHandlers(bot: Bot<Context>, app: Orchestrator): 
 
     const requestedEffort = ctx.match[1] as ClaudeEffort;
     const threadId = getThreadId(ctx);
-    const current = await app.requireBoundTopic(ctx.chat!.id, threadId, text => ctx.reply(text));
+    const chatKind = chatKindFromType(ctx.chat?.type);
+    const current = await app.requireBoundTopic(ctx.chat!.id, threadId, text => ctx.reply(text), chatKind);
     if (!current) {
       await ctx.answerCallbackQuery();
       return;
@@ -322,7 +325,7 @@ export function registerCallbackHandlers(bot: Bot<Context>, app: Orchestrator): 
       return;
     }
 
-    await ctx.editMessageText(`Topic effort set to ${updated.effort}.`, {
+    await ctx.editMessageText(`${chatKind === "dm" ? "Session" : "Topic"} effort set to ${updated.effort}.`, {
       reply_markup: buildEffortKeyboard(updated)
     });
     await ctx.answerCallbackQuery();

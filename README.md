@@ -2,11 +2,17 @@
 
 Telegram-first multi-session orchestration for Claude Code.
 
-This project turns a Telegram bot into a topic-aware frontend for local Claude Code sessions. It is built for private forum supergroups where `#general` acts as the intake lobby and each project topic gets its own Claude session.
+This project turns a Telegram bot into a frontend for local Claude Code sessions.
+
+It supports two working modes:
+
+- `DM mode`: one direct chat, one ongoing Claude session
+- `Group mode`: private forum supergroups where `#general` is the intake lobby and each project topic gets its own Claude session
 
 ## Highlights
 
 - one Telegram forum topic = one Claude session
+- DM mode for a simpler single-session chat flow
 - `#general` is a launcher, not a long-lived work session
 - inline launcher flow for `New Project` and `Use Existing`
 - per-topic runtime profile:
@@ -25,11 +31,42 @@ This project turns a Telegram bot into a topic-aware frontend for local Claude C
 ## How It Works
 
 - The bot owns the Telegram token and is the only Telegram update consumer.
+- DMs and forum groups are handled differently on purpose.
 - Telegram forum topics are mandatory in groups.
 - `#general` receives new ideas and opens an inline launcher instead of creating a topic immediately.
 - A project topic is bound to a Claude session ID stored in SQLite.
+- In DMs, the bot keeps a single direct session for the allowed user.
 - Each Telegram turn spawns a fresh `claude -p` process and resumes the bound session with `--resume`.
 - Continuity comes from Claude session persistence, not from a permanently running terminal session.
+
+## DM Mode vs Group Mode
+
+### DM mode
+
+- built for a simpler one-user, one-thread workflow
+- the first plain message starts a direct Claude session automatically
+- later messages continue that same session
+- `/model`, `/effort`, `/project`, `/status`, `/handoff`, `/reset`, and `/resume` still work
+- `/new` and `/projects` are intentionally unavailable
+
+Best when:
+
+- you want a lightweight personal chat with Claude
+- you do not need one-topic-per-project separation
+
+### Group mode
+
+- built for the full orchestrator workflow
+- requires a forum-enabled supergroup
+- `#general` acts as a launcher instead of a work thread
+- each project topic gets its own Claude session, runtime profile, and permission memory
+- `/new` and `/projects` open project topics and browse existing workdirs
+
+Best when:
+
+- you want multiple concurrent project sessions
+- you want topic-local permissions, handoffs, and resets
+- you want a cleaner project-oriented operating model
 
 ## Requirements
 
@@ -37,9 +74,10 @@ This project turns a Telegram bot into a topic-aware frontend for local Claude C
 - Claude Code CLI installed and authenticated
 - a Telegram bot token
 - an allowed Telegram user ID
-- an allowed Telegram forum supergroup ID
-- the bot added as admin with topic management rights
-- Telegram group privacy disabled in BotFather
+- optionally, one or more allowed Telegram forum supergroup IDs
+- if you use groups:
+  - the bot added as admin with topic management rights
+  - Telegram group privacy disabled in BotFather
 
 ## Setup
 
@@ -72,6 +110,8 @@ POLICY_FILE=./policy/model-policy.md
 DATA_DIR=./data
 ```
 
+`ALLOWED_GROUP_IDS` may be left empty if you want DM-only usage.
+
 ### Important flags
 
 - `CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS=false`
@@ -80,6 +120,13 @@ DATA_DIR=./data
   Claude turns bypass interactive permission prompts. Useful for trusted personal setups, but not a safe public default.
 
 ## Telegram UX
+
+### DMs
+
+- plain message -> starts or continues a single direct session
+- `/new` -> not available in DMs
+- `/projects` -> not available in DMs
+- `/project ...` -> manages the workdir bound to the direct session
 
 ### `#general`
 
@@ -99,7 +146,8 @@ DATA_DIR=./data
 
 ## Commands
 
-- `/new [title or seed text]`
+Available in DMs and groups:
+
 - `/status`
 - `/account`
 - `/policy`
@@ -113,10 +161,14 @@ DATA_DIR=./data
 - `/project use <path>`
 - `/project new <name>`
 - `/project bootstrap-identity`
-- `/projects`
 - `/handoff`
 - `/reset`
 - `/resume`
+
+Group-only:
+
+- `/new [title or seed text]`
+- `/projects`
 
 ## Permissions
 
@@ -176,7 +228,14 @@ The bot reads the local Claude subscription via `claude auth status` and uses th
 
 ## Repository Map
 
-- [src/index.ts](/Volumes/SSD_Storage2TB/Users/luisnomad/Projects/claude-telegram/src/index.ts): Telegram bot, routing, commands, callbacks
+- [src/index.ts](/Volumes/SSD_Storage2TB/Users/luisnomad/Projects/claude-telegram/src/index.ts): bot bootstrap and handler registration
+- [src/bot/orchestrator.ts](/Volumes/SSD_Storage2TB/Users/luisnomad/Projects/claude-telegram/src/bot/orchestrator.ts): shared session orchestration and pending state flow
+- [src/bot/handlers/commands.ts](/Volumes/SSD_Storage2TB/Users/luisnomad/Projects/claude-telegram/src/bot/handlers/commands.ts): command handlers with DM/group guardrails
+- [src/bot/handlers/callbacks.ts](/Volumes/SSD_Storage2TB/Users/luisnomad/Projects/claude-telegram/src/bot/handlers/callbacks.ts): inline button callbacks
+- [src/bot/handlers/messages.ts](/Volumes/SSD_Storage2TB/Users/luisnomad/Projects/claude-telegram/src/bot/handlers/messages.ts): plain-text message flow for DMs and forum topics
+- [src/bot/session-service.ts](/Volumes/SSD_Storage2TB/Users/luisnomad/Projects/claude-telegram/src/bot/session-service.ts): Claude session lifecycle and persistence
+- [src/bot/ui.ts](/Volumes/SSD_Storage2TB/Users/luisnomad/Projects/claude-telegram/src/bot/ui.ts): Telegram UI text, keyboards, and display helpers
+- [src/bot/telegram.ts](/Volumes/SSD_Storage2TB/Users/luisnomad/Projects/claude-telegram/src/bot/telegram.ts): Telegram send/edit/chunking helpers
 - [src/claude.ts](/Volumes/SSD_Storage2TB/Users/luisnomad/Projects/claude-telegram/src/claude.ts): Claude CLI runner, session turns, handoffs, title suggestions, pressure scoring
 - [src/db.ts](/Volumes/SSD_Storage2TB/Users/luisnomad/Projects/claude-telegram/src/db.ts): SQLite persistence
 - [src/projects.ts](/Volumes/SSD_Storage2TB/Users/luisnomad/Projects/claude-telegram/src/projects.ts): project discovery and filesystem binding

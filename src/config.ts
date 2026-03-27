@@ -10,7 +10,7 @@ const effortSchema = z.enum(["low", "medium", "high", "max"]);
 const envSchema = z.object({
   TELEGRAM_BOT_TOKEN: z.string().min(1),
   ALLOWED_USER_IDS: z.string().min(1),
-  ALLOWED_GROUP_IDS: z.string().min(1),
+  ALLOWED_GROUP_IDS: z.string().optional().default(""),
   CLAUDE_BIN: z.string().min(1).default("claude"),
   CLAUDE_DANGEROUSLY_SKIP_PERMISSIONS: z.string().optional().default("false"),
   CLAUDE_MODEL: modelSchema.optional().default("sonnet"),
